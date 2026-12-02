@@ -138,6 +138,32 @@ Deno.serve(async (req) => {
       return json({ ok: true, negocio: depois });
     }
 
+    // ---------- criar negócio ----------
+    if (acao === "novo_negocio") {
+      const titulo = String(body.titulo ?? "").trim();
+      if (!titulo) throw new Recusa("Informe o título.");
+      const { data: et } = await admin.from("pd_stages").select("id,pipeline_id").eq("id", Number(body.stage_id)).single();
+      if (!et) throw new Recusa("Escolha a etapa.");
+      const novo: Record<string, unknown> = { title: titulo.slice(0, 250), pipeline_id: et.pipeline_id, stage_id: et.id };
+      if (body.valor != null && body.valor !== "") {
+        const v = Number(body.valor);
+        if (!Number.isFinite(v) || v < 0) throw new Recusa("Valor inválido.");
+        novo.value = v; novo.currency = "BRL";
+      }
+      if (Number.isInteger(Number(body.org_id)) && Number(body.org_id) > 0) novo.org_id = Number(body.org_id);
+      let criado: any;
+      try {
+        criado = await pdRequest("POST", "/api/v2/deals", {}, novo);
+      } catch (e) {
+        await log("deal", null, null, null, false, String(e).slice(0, 500));
+        return json({ erro: "O Pipedrive recusou o negócio. Nada foi criado.", detalhe: String(e).slice(0, 300) }, 502);
+      }
+      const did = Number(criado?.data?.id);
+      if (Number.isInteger(did)) await refreshOne(admin, "deal", did, await loadOpts(admin));
+      await log("deal", did || null, null, criado?.data ?? null, true);
+      return json({ ok: true, deal_id: did });
+    }
+
     // ---------- criar atividade ----------
     if (acao === "nova_atividade") {
       const dealId = Number(body.deal_id);

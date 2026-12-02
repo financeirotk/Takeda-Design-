@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info } from "@/components/Info";
 import { Kpi, fmtN, fmtR } from "@/components/charts";
 import { Chat } from "../assistente/Chat";
-import { Ficha } from "./Ficha";
+import { Ficha, NovoNegocio } from "./Ficha";
 import "../assistente/assistente.css";
 import "./funil.css";
 
@@ -93,7 +93,8 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
   const [etapaSel, setEtapaSel] = useState<number | null>(null);
   const [chat, setChat] = useState(false);
   const [ficha, setFicha] = useState<number | null>(null);
-  const abrirFicha = (id: number) => { setChat(false); setFicha(id); };
+  const abrirFicha = (id: number) => { setChat(false); setCriando(false); setFicha(id); };
+  const [criando, setCriando] = useState(false);
   const [ord, setOrd] = useState<{ k: Col; dir: 1 | -1 }>({ k: "etapa_ordem", dir: 1 });
 
   const regioes = useMemo(() => [...new Set(deals.map((d) => d.regiao).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "pt-BR")), [deals]);
@@ -213,6 +214,7 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
           <i className="dot" /> Pipedrive atualizado {ago(atualizado, agora)} · tempo real
         </div>
         <div className="funil-acoes">
+          <button className="btn-novo" onClick={() => { setChat(false); setFicha(null); setCriando(true); }}>+ Novo negócio</button>
           <button className={`btn-assist${chat ? " on" : ""}`} onClick={() => { setFicha(null); setChat((v) => !v); }}>✦ Perguntar ao assistente</button>
           <div className="pills">
             <button className={`pill${visao === "lista" ? " active" : ""}`} onClick={() => setParam("ver", "lista")}>Lista</button>
@@ -397,6 +399,8 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
         </div>
       )}
 
+      {criando && <NovoNegocio funis={funis} etapas={etapas} funilInicial={funilSel === TODOS ? null : funilSel}
+        onClose={() => setCriando(false)} onCriado={(id) => { setCriando(false); setFicha(id); }} />}
       {ficha != null && <Ficha dealId={ficha} etapas={etapas} onClose={() => setFicha(null)} />}
 
       {chat && (

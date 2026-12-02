@@ -112,3 +112,4 @@ button.kb-card { width: 100%; text-align: left; border: 0; border-left: 3px soli
 .ficha-hist .erro { color: #a3341f !important; }
 .ficha-rodape { font-size: 11.5px; color: var(--muted); margin: 0; text-align: center; }
 @media (max-width: 560px) { .ficha-grade { grid-template-columns: 1fr; } }
+.btn-novo { border: 0; background: var(--takeda-red); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }

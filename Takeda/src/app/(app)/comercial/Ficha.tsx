@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { fmtR } from "@/components/charts";
-import type { Etapa } from "./Funil";
+import type { Etapa, FunilPd } from "./Funil";
 
 const PD_URL = "https://takedadesign2.pipedrive.com/deal/";
 // códigos dos campos personalizados com opções (Pipedrive)
@@ -278,6 +278,64 @@ export function Ficha({ dealId, etapas, onClose }: { dealId: number; etapas: Eta
           </section>
         )}
         <p className="ficha-rodape">Criado em {dataBR(neg.add_time)} · Tudo que você salva aqui vai primeiro para o Pipedrive.</p>
+      </div>
+    </aside>
+  );
+}
+
+// Criar negócio novo (vai direto para o Pipedrive; depois abre a ficha)
+export function NovoNegocio({ funis, etapas, funilInicial, onClose, onCriado }: {
+  funis: FunilPd[]; etapas: Etapa[]; funilInicial: number | null; onClose: () => void; onCriado: (id: number) => void;
+}) {
+  const sb = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const ordenados = [...funis].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const [funil, setFunil] = useState<number | null>(funilInicial);
+  const etapasF = etapas.filter((e) => e.pipeline_id === funil).sort((a, b) => (a.order_nr ?? 0) - (b.order_nr ?? 0));
+  const [etapa, setEtapa] = useState<number | null>(null);
+  const [titulo, setTitulo] = useState("");
+  const [valor, setValor] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => { setEtapa(etapasF[0]?.id ?? null); }, [funil]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function criar() {
+    setBusy(true); setErro(null);
+    const { data, error } = await sb.functions.invoke("pipedrive-write", { body: { acao: "novo_negocio", titulo, stage_id: etapa, valor: valor || null } });
+    let e: string | null = null;
+    if (error) { try { e = (await (error as any).context?.json?.())?.erro ?? null; } catch { /* */ } e ||= "Não consegui falar com o Pipedrive. Nada foi criado."; }
+    else if (data?.erro) e = data.erro;
+    setBusy(false);
+    if (e || !data?.deal_id) { setErro(e ?? "Não foi possível criar."); return; }
+    router.refresh();
+    onCriado(data.deal_id);
+  }
+
+  return (
+    <aside className="ficha" aria-label="Novo negócio">
+      <div className="ficha-topo"><div style={{ flex: 1 }}><div className="ficha-titulo">Novo negócio</div><div className="ficha-sub">é criado direto no Pipedrive</div></div>
+        <button className="btn-ghost" onClick={onClose} aria-label="Fechar">✕</button></div>
+      <div className="ficha-corpo">
+        {erro && <div className="ficha-msg erro">{erro}</div>}
+        <section className="ficha-sec">
+          <label className="ficha-rot">Título</label>
+          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: 612/26 - Nome do empreendimento" autoFocus />
+          <label className="ficha-rot">Funil</label>
+          <select value={funil ?? ""} onChange={(e) => setFunil(Number(e.target.value) || null)}>
+            <option value="">(escolha)</option>
+            {ordenados.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+          <label className="ficha-rot">Etapa</label>
+          <select value={etapa ?? ""} onChange={(e) => setEtapa(Number(e.target.value) || null)} disabled={!funil}>
+            {etapasF.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+          <label className="ficha-rot">Valor (R$, opcional)</label>
+          <input type="number" min={0} step={1000} value={valor} onChange={(e) => setValor(e.target.value)} />
+          <div className="ficha-linha" style={{ justifyContent: "flex-end" }}>
+            <button className="btn-acao" disabled={busy || !titulo.trim() || !etapa} onClick={criar}>{busy ? "Criando…" : "Criar no Pipedrive"}</button>
+          </div>
+        </section>
+        <p className="ficha-rodape">Depois de criado, a ficha abre para você completar região, tipo de projeto, origem e atividades.</p>
       </div>
     </aside>
   );
