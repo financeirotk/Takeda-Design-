@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info } from "@/components/Info";
 import { Kpi, fmtN, fmtR } from "@/components/charts";
 import { Chat } from "../assistente/Chat";
+import { Ficha } from "./Ficha";
 import "../assistente/assistente.css";
 import "./funil.css";
 
@@ -91,6 +92,8 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
   const [kpiF, setKpiF] = useState<FiltroKpi>(null);
   const [etapaSel, setEtapaSel] = useState<number | null>(null);
   const [chat, setChat] = useState(false);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const abrirFicha = (id: number) => { setChat(false); setFicha(id); };
   const [ord, setOrd] = useState<{ k: Col; dir: 1 | -1 }>({ k: "etapa_ordem", dir: 1 });
 
   const regioes = useMemo(() => [...new Set(deals.map((d) => d.regiao).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "pt-BR")), [deals]);
@@ -210,7 +213,7 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
           <i className="dot" /> Pipedrive atualizado {ago(atualizado, agora)} · tempo real
         </div>
         <div className="funil-acoes">
-          <button className={`btn-assist${chat ? " on" : ""}`} onClick={() => setChat((v) => !v)}>✦ Perguntar ao assistente</button>
+          <button className={`btn-assist${chat ? " on" : ""}`} onClick={() => { setFicha(null); setChat((v) => !v); }}>✦ Perguntar ao assistente</button>
           <div className="pills">
             <button className={`pill${visao === "lista" ? " active" : ""}`} onClick={() => setParam("ver", "lista")}>Lista</button>
             <button className={`pill${visao === "quadro" ? " active" : ""}`} onClick={() => setParam("ver", "quadro")}>Quadro</button>
@@ -334,8 +337,9 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
                 </tr></thead>
                 <tbody>
                   {tabela.map((d) => (
-                    <tr key={d.id} className={parado(d) ? "parado" : undefined}>
-                      <td><a href={`${PD_URL}${d.id}`} target="_blank" rel="noreferrer" className="proj-link" title="Abrir no Pipedrive">{d.title}</a>
+                    <tr key={d.id} className={`${parado(d) ? "parado" : ""}${ficha === d.id ? " aberto" : ""}`}>
+                      <td><button className="link-negocio" onClick={() => abrirFicha(d.id)} title="Abrir a ficha">{d.title}</button>
+                        <a href={`${PD_URL}${d.id}`} target="_blank" rel="noreferrer" className="link-pd" title="Abrir no Pipedrive">↗</a>
                         {d.org && <div className="sub">{d.org}</div>}</td>
                       {funilSel === TODOS && <td className="sub-cell">{d.funil}</td>}
                       <td>{d.etapa}</td>
@@ -371,8 +375,8 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
                 <div className="kb-list">
                   {itens.length === 0 && <div className="kb-vazio">—</div>}
                   {itens.map((d) => (
-                    <a key={d.id} href={`${PD_URL}${d.id}`} target="_blank" rel="noreferrer"
-                      className={`kb-card${parado(d) ? " parado" : ""}`} title="Abrir no Pipedrive">
+                    <button type="button" key={d.id} onClick={() => abrirFicha(d.id)}
+                      className={`kb-card${parado(d) ? " parado" : ""}${ficha === d.id ? " aberto" : ""}`} title="Abrir a ficha">
                       <div className="kb-titulo">{d.title}</div>
                       {d.org && <div className="kb-org">{d.org}</div>}
                       <div className="kb-linha">
@@ -384,7 +388,7 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
                         {parado(d) && <span className="kb-alerta">parado há {d.sem_att} d</span>}
                       </div>
                       <div className="kb-ativ">{ativ(d)}</div>
-                    </a>
+                    </button>
                   ))}
                 </div>
               </section>
@@ -392,6 +396,8 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
           })}
         </div>
       )}
+
+      {ficha != null && <Ficha dealId={ficha} etapas={etapas} onClose={() => setFicha(null)} />}
 
       {chat && (
         <aside className="funil-chat" aria-label="Assistente">
