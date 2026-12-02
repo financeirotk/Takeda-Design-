@@ -115,6 +115,22 @@ export const FERRAMENTAS = [
     },
   },
   {
+    name: "fluxo_caixa",
+    description: "Fluxo de caixa da empresa, lido da planilha do Financeiro no Drive (a mesma do painel Fluxo do Mês). Traz TODAS as entradas e saídas da empresa, não só as de projetos. 'resumo' = caixa inicial, totais previstos do mês e saldo dia a dia; 'despesas' = saídas lançadas (descrição e valor); 'notas' = notas fiscais de entrada (cliente, valor, líquido, se já entrou na conta).",
+    input_schema: {
+      type: "object",
+      properties: {
+        mes: { type: "integer", description: "Mês (1 a 12). Padrão: mês atual" },
+        ano: { type: "integer", description: "Ano. Padrão: ano atual" },
+        detalhe: { type: "string", enum: ["resumo", "despesas", "notas"] },
+        dia_de: { type: "integer", description: "Filtra a partir deste dia do mês" },
+        dia_ate: { type: "integer", description: "Filtra até este dia do mês" },
+        busca: { type: "string", description: "Parte da descrição da despesa ou do nome do cliente" },
+      },
+      required: ["detalhe"],
+    },
+  },
+  {
     name: "desenhar_grafico",
     description: "Mostra um gráfico na tela para a pessoa. Use SOMENTE números que vieram das outras ferramentas nesta conversa. Cada série precisa ter um valor por categoria, na mesma ordem.",
     input_schema: {
@@ -174,6 +190,7 @@ export async function executar(sb: SupabaseClient, nome: string, a: Args): Promi
     }
     case "funil_vendas": return { resultado: await funilVendas(sb, a) };
     case "buscar_negocios": return { resultado: await buscarNegocios(sb, a) };
+    case "fluxo_caixa": return { resultado: await fluxoCaixa(a) };
     case "desenhar_grafico": {
       const g = validarGrafico(a);
       return { resultado: "Gráfico exibido para a pessoa.", grafico: g };
@@ -333,4 +350,54 @@ async function buscarNegocios(sb: SupabaseClient, a: Args) {
       proxima_atividade: prox.get(x.id) ?? null,
     })),
   };
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Fluxo de caixa: o mesmo painel do Financeiro (projeto fluxodecaixa), com a senha guardada no servidor.
+// Quem chama já passou pela checagem de papel na rota (só admin e direção recebem esta ferramenta).
+type DiaFluxo = { dia: number; entradas: number; saidas: number; saldoFinal: number };
+type Fluxo = {
+  mes: number; ano: number; mesNome?: string; caixaInicial: number; lidoEm?: string; avisos?: unknown;
+  arquivo?: { nome?: string; modificadoEm?: string };
+  totais: { entradas: number; saidas: number; saldoFinal: number };
+  dias: DiaFluxo[];
+  despesas?: { dia: number; desc: string; valor: number }[];
+  notas?: { dia: number | null; cliente: string; valor: number; liquido: number; bruto?: number; recebido: boolean; competencia?: string }[];
+};
+
+async function fluxoCaixa(a: Args) {
+  const origem = (process.env.FLUXO_URL || "https://fluxodecaixa-phi.vercel.app").replace(/\/$/, "");
+  const senha = process.env.FLUXO_APP_PASSWORD;
+  if (!senha) throw new Error("A senha do painel de fluxo de caixa não está configurada nesta versão do site.");
+  const agora = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+  const mes = Math.min(12, Math.max(1, n(a.mes) ?? agora.getMonth() + 1));
+  const ano = n(a.ano) ?? agora.getFullYear();
+  const r = await fetch(`${origem}/api/fluxo?mes=${mes}&ano=${ano}`, { headers: { "x-app-password": senha }, cache: "no-store", signal: AbortSignal.timeout(25_000) });
+  const j = (await r.json().catch(() => null)) as (Fluxo & { erro?: string }) | null;
+  if (!r.ok || !j || j.erro) throw new Error(j?.erro ? `Planilha: ${j.erro}` : `O painel de fluxo de caixa respondeu ${r.status}.`);
+
+  const de = n(a.dia_de) ?? 1, ate = n(a.dia_ate) ?? 31;
+  const busca = s(a.busca)?.toLowerCase() ?? null;
+  const fonte = { planilha: j.arquivo?.nome ?? null, planilha_alterada_em: j.arquivo?.modificadoEm ?? null, lido_em: j.lidoEm ?? null, mes: j.mesNome ?? mes, ano: j.ano };
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+
+  if (a.detalhe === "despesas") {
+    const lista = (j.despesas ?? []).filter((x) => x.dia >= de && x.dia <= ate && (!busca || String(x.desc ?? "").toLowerCase().includes(busca)));
+    const total = lista.reduce((t, x) => t + x.valor, 0);
+    return { ...fonte, filtro: { dia_de: de, dia_ate: ate, busca }, qtd: lista.length, total: r2(total),
+      despesas: lista.slice().sort((x, y) => y.valor - x.valor).slice(0, 250).map((x) => ({ dia: x.dia, descricao: x.desc, valor: r2(x.valor) })),
+      obs: lista.length > 250 ? "Mostrando as 250 maiores; o total considera todas." : undefined };
+  }
+  if (a.detalhe === "notas") {
+    const lista = (j.notas ?? []).filter((x) => (x.dia == null || (x.dia >= de && x.dia <= ate)) && (!busca || String(x.cliente ?? "").toLowerCase().includes(busca)));
+    return { ...fonte, filtro: { dia_de: de, dia_ate: ate, busca }, qtd: lista.length,
+      total_valor: r2(lista.reduce((t, x) => t + (x.valor || 0), 0)),
+      total_ja_entrou: r2(lista.filter((x) => x.recebido).reduce((t, x) => t + (x.valor || 0), 0)),
+      notas: lista.slice(0, 250).map((x) => ({ dia: x.dia, cliente: x.cliente, valor: r2(x.valor), liquido: r2(x.liquido), ja_entrou: x.recebido, competencia: x.competencia ?? null })) };
+  }
+  return { ...fonte, avisos: j.avisos ?? null, caixa_inicial: r2(j.caixaInicial),
+    previsao_mes: { entradas: r2(j.totais.entradas), saidas: r2(j.totais.saidas), saldo_final: r2(j.totais.saldoFinal) },
+    dias: j.dias.filter((x) => x.dia >= de && x.dia <= ate).map((x) => ({ dia: x.dia, entradas: r2(x.entradas), saidas: r2(x.saidas), saldo_final: r2(x.saldoFinal) })),
+    obs: "Valores da planilha: dias passados são o que foi lançado; dias futuros são previsão (o que está programado)." };
 }
