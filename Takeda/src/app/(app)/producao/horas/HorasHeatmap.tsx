@@ -8,7 +8,7 @@ import { MESES, MESES_LONGOS, diasNoMes, diasUteis, fmtH, iso } from "@/lib/peri
 export type Linha = {
   responsible_id: number | null;
   responsible_name: string | null;
-  bucket: string | null; // null = total do período
+  bucket: string | null;
   horas: number;
   horas_com_etapa: number;
   horas_com_projeto: number;
@@ -18,6 +18,7 @@ export type Linha = {
 
 type Vis = "trabalhadas" | "acima" | "etapa" | "projeto";
 type Props = { rows: Linha[]; ano: number; mes: number; modo: "mes" | "ytd"; vis: Vis; lim: number; inicio: string; fim: string };
+type P = { id: number; nome: string; total?: Linha; cells: Map<string, Linha> };
 
 const VIS_LABEL: Record<Vis, string> = {
   trabalhadas: "Trabalhadas",
@@ -64,7 +65,6 @@ export function HorasHeatmap({ rows, ano, mes, modo, vis, lim, inicio, fim }: Pr
   };
 
   const { pessoas, colunas, max, alertas } = useMemo(() => {
-    type P = { id: number; nome: string; total?: Linha; cells: Map<string, Linha> };
     const map = new Map<number, P>();
     let max = 0, alertas = 0;
     const comDado = new Set<string>();
@@ -96,7 +96,7 @@ export function HorasHeatmap({ rows, ano, mes, modo, vis, lim, inicio, fim }: Pr
   }, [rows, ano, mes, modo, lim]);
 
   const ordenadas = useMemo(() => {
-    const val = (p: (typeof pessoas)[number]) => {
+    const val = (p: P) => {
       if (sort.key === "nome") return p.nome;
       if (sort.key === "horas") return p.total?.horas ?? 0;
       if (sort.key === "ativ") return p.total?.qtd_atividades ?? 0;
@@ -127,9 +127,7 @@ export function HorasHeatmap({ rows, ano, mes, modo, vis, lim, inicio, fim }: Pr
         </h2>
         <div className="pills">
           {(Object.keys(VIS_LABEL) as Vis[]).map((v) => (
-            <button key={v} className={`pill${vis === v ? " active" : ""}`} onClick={() => setVis(v)}>
-              {VIS_LABEL[v]}
-            </button>
+            <button key={v} className={`pill${vis === v ? " active" : ""}`} onClick={() => setVis(v)}>{VIS_LABEL[v]}</button>
           ))}
         </div>
       </div>
@@ -186,9 +184,10 @@ export function HorasHeatmap({ rows, ano, mes, modo, vis, lim, inicio, fim }: Pr
                           title={cell ? `${p.nome} · ${fmtH(cell.horas)} h · ${cell.qtd_atividades} atividade(s)` : undefined}
                           onClick={cell ? () => {
                             const de = c.key;
-                            const ate = modo === "ytd" ? iso(ano, Number(c.key.slice(5, 7)), diasNoMes(ano, Number(c.key.slice(5, 7)))) : c.key;
+                            const mm = Number(c.key.slice(5, 7));
+                            const ate = modo === "ytd" ? iso(ano, mm, diasNoMes(ano, mm)) : c.key;
                             const titulo = modo === "ytd"
-                              ? `${MESES_LONGOS[Number(c.key.slice(5, 7)) - 1]} de ${ano}`
+                              ? `${MESES_LONGOS[mm - 1]} de ${ano}`
                               : new Date(c.key + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
                             setDetalhe({ id: p.id, nome: p.nome, de, ate, titulo });
                           } : undefined}>

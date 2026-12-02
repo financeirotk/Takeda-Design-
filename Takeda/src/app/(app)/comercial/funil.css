@@ -1,0 +1,49 @@
+/* Funil de Vendas (Comercial) */
+.funil-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: -8px 0 12px; }
+.funil-sel { min-width: 280px; }
+.linha-click { cursor: pointer; }
+.linha-click:hover td { background: #f6f9fc; }
+.muted { color: var(--muted); }
+
+/* faixa de etapas (filtro) */
+.faixa { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+.faixa-et { flex: 1 0 110px; max-width: 190px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left;
+  background: #fff; border: 1px solid transparent; border-radius: 8px; padding: 7px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.faixa-et:hover { border-color: var(--accent); }
+.faixa-et.on { background: #d6e4f2; border-color: var(--accent); }
+.faixa-et.vazia { opacity: .55; }
+.faixa-nome { font-size: 11.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.faixa-et b { font-size: 18px; font-weight: 600; color: #444; line-height: 1.2; }
+.faixa-val { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+/* lista */
+.tabela-funil td { vertical-align: top; }
+.tabela-funil .sub-cell { font-size: 12px; color: var(--ink-soft); max-width: 200px; }
+.tabela-funil tr.parado td:first-child { box-shadow: inset 3px 0 0 var(--takeda-red); }
+.ativ { font-size: 12.5px; color: #3a7d55; white-space: nowrap; }
+.ativ.atrasada { color: #c86a1e; font-weight: 600; }
+.ativ.nenhuma { color: var(--muted); }
+
+/* quadro (opcional) */
+.kanban { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; align-items: flex-start; }
+.kb-col { flex: 0 0 250px; background: #e9e9e9; border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; max-height: calc(100vh - 300px); min-height: 120px; }
+.kb-head { padding: 2px 4px 8px; }
+.kb-nome { font-weight: 600; font-size: 13px; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb-tot { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+.kb-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 2px; }
+.kb-vazio { color: var(--muted); text-align: center; padding: 10px 0; font-size: 12px; }
+.kb-card { display: block; background: #fff; border-radius: 8px; padding: 8px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.06); border-left: 3px solid transparent; }
+.kb-card:hover { box-shadow: 0 0 0 1px var(--accent); }
+.kb-card.parado { border-left-color: var(--takeda-red); }
+.kb-titulo { font-size: 13px; font-weight: 600; color: #2f5d8a; line-height: 1.3; }
+.kb-org { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+.kb-linha { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 12.5px; }
+.kb-linha b { font-weight: 600; color: #444; }
+.kb-linha .chip { font-size: 11px; padding: 1px 8px; }
+.kb-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.kb-alerta { color: var(--takeda-red); }
+.kb-ativ { margin-top: 4px; }
+
+@media (max-width: 860px) {
+  .kb-col { flex-basis: 78vw; max-height: none; }
+}

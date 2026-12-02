@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { qsGlobais } from "@/lib/filtros";
 
 type P = { id: number; name: string; status_name: string };
-const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Busca rápida de projeto (Ctrl+K / ⌘K) */
 export function Busca() {

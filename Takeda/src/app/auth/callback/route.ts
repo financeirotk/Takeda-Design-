@@ -5,7 +5,6 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const nextParam = searchParams.get("next") ?? "/";
-  // só aceita caminhos internos (evita redirecionar para outro site)
   const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
   if (code) {
     const supabase = await createClient();

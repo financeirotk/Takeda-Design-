@@ -1,5 +1,4 @@
 export function LogoMark({ color = "#fff", size = 26 }: { color?: string; size?: number }) {
-  // marca em losango (2x2 quadrados girados)
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden className="brand-mark">
       <g transform="rotate(45 20 20)" fill={color}>

@@ -12,8 +12,8 @@ type Acesso = {
 const PAPEIS: { v: string; label: string; desc: string }[] = [
   { v: "admin", label: "Admin", desc: "Vê tudo e gerencia acessos" },
   { v: "direcao", label: "Direção", desc: "Vê todos os painéis" },
-  { v: "coordenador", label: "Coordenador", desc: "Ainda sem painéis no beta" },
-  { v: "colaborador", label: "Colaborador", desc: "Ainda sem painéis no beta" },
+  { v: "coordenador", label: "Coordenador", desc: "Só Minhas viagens, por enquanto" },
+  { v: "colaborador", label: "Colaborador", desc: "Só Minhas viagens, por enquanto" },
 ];
 
 function status(a: Acesso) {
@@ -31,13 +31,18 @@ export default function AcessosPage() {
   const [nome, setNome] = useState("");
   const [papel, setPapel] = useState("direcao");
   const [meuId, setMeuId] = useState<string | null>(null);
+  const [modulos, setModulos] = useState<Record<string, string[]>>({});
 
   const carregar = useCallback(async () => {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     setMeuId(user?.id ?? null);
-    const { data, error } = await supabase.rpc("admin_lista_acessos");
+    const [{ data, error }, conv] = await Promise.all([
+      supabase.rpc("admin_lista_acessos"),
+      supabase.from("convites").select("email,modulos"),
+    ]);
     if (error) setErro(error.message); else setLista(data as Acesso[]);
+    setModulos(Object.fromEntries((conv.data ?? []).map((c) => [c.email.toLowerCase(), (c.modulos ?? []) as string[]])));
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -53,6 +58,14 @@ export default function AcessosPage() {
   async function mudarPapel(a: Acesso, novo: string) {
     setErro(""); setMsg("");
     const { error } = await createClient().from("convites").upsert({ email: a.email, nome: a.nome, papel: novo });
+    if (error) setErro(error.message); else carregar();
+  }
+
+  async function alternarModulo(a: Acesso, m: string) {
+    setErro(""); setMsg("");
+    const atual = modulos[a.email.toLowerCase()] ?? [];
+    const novo = atual.includes(m) ? atual.filter((x) => x !== m) : [...atual, m];
+    const { error } = await createClient().from("convites").update({ modulos: novo }).eq("email", a.email);
     if (error) setErro(error.message); else carregar();
   }
 
@@ -89,7 +102,7 @@ export default function AcessosPage() {
         {!lista ? <p>Carregando…</p> : (
           <div className="hm-wrap">
             <table className="acessos">
-              <thead><tr><th>Pessoa</th><th>Nível</th><th>Situação</th><th>Último login</th><th /></tr></thead>
+              <thead><tr><th>Pessoa</th><th>Nível</th><th title="Cria viagens, confere e aprova prestações de contas">Financeiro de viagens</th><th>Situação</th><th>Último login</th><th /></tr></thead>
               <tbody>
                 {lista.map((a) => {
                   const s = status(a);
@@ -103,6 +116,14 @@ export default function AcessosPage() {
                             {PAPEIS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
                           </select>
                         ) : (PAPEIS.find((p) => p.v === a.papel)?.label ?? "—")}
+                      </td>
+                      <td>
+                        {a.papel === "admin" ? <span style={{ color: "var(--muted)", fontSize: 12 }}>incluso</span> : a.convidado_em ? (
+                          <label style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+                            <input type="checkbox" checked={(modulos[a.email.toLowerCase()] ?? []).includes("viagens_financeiro")} onChange={() => alternarModulo(a, "viagens_financeiro")} />
+                            <span style={{ fontSize: 12.5 }}>pode aprovar</span>
+                          </label>
+                        ) : "—"}
                       </td>
                       <td><span className="badge" style={{ color: s.c, background: s.bg }}>{s.t}</span></td>
                       <td>{a.ultimo_login ? new Date(a.ultimo_login).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—"}</td>

@@ -17,7 +17,7 @@
 .lead li { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
 .lead li a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lead li span { color: #b8203a; white-space: nowrap; }
-@media (max-width: 900px) { .num-grid { grid-template-columns: 1fr; } .num-grid .span2 { grid-column: auto; } .sem-uf { columns: 1; } }
+@media (max-width: 900px) { .num-grid { grid-template-columns: minmax(0, 1fr); } .num-grid .span2 { grid-column: auto; } .sem-uf { columns: 1; } }
 .mapa { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
 .mapa-svg { position: relative; }
 .mapa-svg svg { width: 100%; height: auto; max-height: 560px; display: block; }
@@ -43,3 +43,23 @@
 .mp-lista ul { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; font-size: 12.5px; }
 .mp-lista li { padding: 3px 0; border-bottom: 1px solid #eee; }
 @media (max-width: 900px) { .mapa { grid-template-columns: 1fr; } .mp-kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* celular: nada pode passar da largura da tela */
+.num-grid > .card { min-width: 0; }
+@media (max-width: 600px) {
+  .mapa { grid-template-columns: minmax(0, 1fr); }
+  .mapa-painel { min-height: 0; }
+  .mp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lead-grid { grid-template-columns: minmax(0, 1fr); }
+  .regioes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .num-grid .card { overflow-x: auto; }
+  .num-grid .barras-v { overflow-x: auto; }
+  .num-grid table.acessos { font-size: 12px; }
+  .mapa-tip { width: 180px; }
+}
+@media (max-width: 600px) {
+  .num-grid .barras-v { gap: 2px; }
+  .num-grid .barras-v .bv-col { min-width: 0; flex: 1 1 0; }
+  .num-grid .barras-v .bv-v { font-size: 9px; }
+  .num-grid .barras-v .bv-l { font-size: 9px; writing-mode: vertical-rl; transform: rotate(180deg); }
+}

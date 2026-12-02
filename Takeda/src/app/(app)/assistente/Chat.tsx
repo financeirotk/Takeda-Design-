@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Grafico as G } from "@/lib/assistente/ferramentas";
+import { Grafico } from "./Grafico";
+
+type Item = { papel: "usuario" | "assistente"; texto: string; graficos?: G[]; erro?: boolean };
+
+const SUGESTOES = [
+  "Quantas horas o 2125 já gastou, por etapa?",
+  "Faz um gráfico das horas por coordenador nos últimos 3 meses",
+  "Quantos projetos ativos cada coordenador tem?",
+  "Quanto foi recebido por mês em 2026?",
+];
+
+// Markdown simples e seguro: parágrafos, listas com "- " e **negrito**.
+function Texto({ t }: { t: string }) {
+  const negrito = (s: string) => s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>));
+  const blocos: React.ReactNode[] = [];
+  let lista: string[] = [];
+  const fechar = () => { if (lista.length) { blocos.push(<ul key={blocos.length}>{lista.map((l, i) => <li key={i}>{negrito(l)}</li>)}</ul>); lista = []; } };
+  t.split("\n").forEach((linha) => {
+    const l = linha.trimEnd();
+    if (/^\s*[-•*]\s+/.test(l)) { lista.push(l.replace(/^\s*[-•*]\s+/, "")); return; }
+    fechar();
+    if (!l.trim()) return;
+    const tit = l.match(/^#{1,4}\s+(.*)/);
+    blocos.push(tit ? <p key={blocos.length}><b>{tit[1]}</b></p> : <p key={blocos.length}>{negrito(l)}</p>);
+  });
+  fechar();
+  return <>{blocos}</>;
+}
+
+export function Chat() {
+  const [itens, setItens] = useState<Item[]>([]);
+  const [texto, setTexto] = useState("");
+  const [pensando, setPensando] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
+  useEffect(() => { fim.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [itens, pensando]);
+
+  async function enviar(p?: string) {
+    const pergunta = (p ?? texto).trim();
+    if (!pergunta || pensando) return;
+    const novos: Item[] = [...itens, { papel: "usuario", texto: pergunta }];
+    setItens(novos); setTexto(""); setPensando(true);
+    try {
+      const r = await fetch("/api/assistente", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mensagens: novos.filter((i) => !i.erro).map(({ papel, texto }) => ({ papel, texto })) }),
+      });
+      const j = await r.json().catch(() => ({ erro: "Resposta inválida do servidor." }));
+      if (!r.ok || j.erro) setItens((x) => [...x, { papel: "assistente", texto: j.erro ?? "Erro ao responder.", erro: true }]);
+      else setItens((x) => [...x, { papel: "assistente", texto: j.texto ?? "", graficos: j.graficos ?? [] }]);
+    } catch {
+      setItens((x) => [...x, { papel: "assistente", texto: "Sem conexão com o servidor. Tente de novo.", erro: true }]);
+    } finally { setPensando(false); }
+  }
+
+  return (
+    <div className="as">
+      <div className="as-conversa" aria-live="polite">
+        {!itens.length && (
+          <div className="as-vazio">
+            <p>Pergunte sobre projetos, horas, carteira, recebimentos e cobranças. Peça gráficos quando quiser.</p>
+            <div className="as-sug">{SUGESTOES.map((s) => <button key={s} onClick={() => enviar(s)}>{s}</button>)}</div>
+          </div>
+        )}
+        {itens.map((it, i) => (
+          <div key={i} className={`as-msg ${it.papel}${it.erro ? " erro" : ""}`}>
+            {it.papel === "assistente" && it.graficos?.map((g, k) => <Grafico key={k} g={g} />)}
+            {it.texto && <div className="as-txt"><Texto t={it.texto} /></div>}
+          </div>
+        ))}
+        {pensando && <div className="as-msg assistente"><div className="as-txt as-pensando">Consultando os dados<span>.</span><span>.</span><span>.</span></div></div>}
+        <div ref={fim} />
+      </div>
+      <form className="as-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+        <label className="as-sr" htmlFor="as-pergunta">Pergunta</label>
+        <textarea id="as-pergunta" rows={2} value={texto} placeholder="Ex.: horas do 2125 por pessoa em novembro, em gráfico"
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }} />
+        <button className="as-enviar" disabled={pensando || !texto.trim()}>Enviar</button>
+      </form>
+      <p className="as-aviso">As respostas usam os dados da intranet com algumas horas de atraso em relação ao DOit. Confira números importantes antes de decidir.</p>
+    </div>
+  );
+}

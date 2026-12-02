@@ -15,7 +15,7 @@ export async function createClient() {
           try {
             cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
           } catch {
-            // chamado de um Server Component: o middleware cuida de renovar a sessão
+            // chamado de um Server Component: o middleware cuida de renovar a sessao
           }
         },
       },

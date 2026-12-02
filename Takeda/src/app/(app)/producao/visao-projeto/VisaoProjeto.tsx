@@ -27,7 +27,6 @@ export function VisaoProjeto({ cubo, fin, resumo }: { cubo: Cubo[]; fin: Fin[]; 
   const rows = useMemo(() => cubo.map((r) => ({ ...r, horas: n(r.horas), custo: n(r.custo) })), [cubo]);
   const filtrado = useMemo(() => rows.filter((r) => (pessoa == null || r.responsible_id === pessoa) && (!mes || r.mes === mes)), [rows, pessoa, mes]);
 
-  // cores por etapa, na ordem cronológica de início
   const etapas = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of rows) if (!m.has(r.etapa) || r.inicio < m.get(r.etapa)!) m.set(r.etapa, r.inicio);
@@ -40,9 +39,6 @@ export function VisaoProjeto({ cubo, fin, resumo }: { cubo: Cubo[]; fin: Fin[]; 
   const contratadas = n(resumo.horas_contratadas);
   const pctH = contratadas ? horas / contratadas : null;
 
-  // financeiro (não muda com os filtros de equipe/mês)
-  // Receita = horas contratadas × valor da hora (configurável em app_config.valor_hora)
-  // Recebido = créditos do financeiro do DOit que já caíram em conta (não "A Receber")
   const receitas = fin.filter((f) => n(f.credit) > 0);
   const recebido = receitas.filter((f) => !(f.account ?? "").toLowerCase().includes("receber")).reduce((s, f) => s + n(f.credit), 0);
   const valorHora = n(resumo.valor_hora) || 180;
@@ -119,7 +115,6 @@ export function VisaoProjeto({ cubo, fin, resumo }: { cubo: Cubo[]; fin: Fin[]; 
         </div>
       )}
       <div className="vp2">
-        {/* linha 1 */}
         <section className="card a-rec center">
           <Donut pct={receita ? Math.min(1, recebido / receita) : 0} cor="#2f5d8a" trilha="#bfe3d8" centro={receita ? k(receita) : "—"} rotulo="Receita" size={170} />
           <div className="legend" style={{ justifyContent: "center" }}>
@@ -150,7 +145,6 @@ export function VisaoProjeto({ cubo, fin, resumo }: { cubo: Cubo[]; fin: Fin[]; 
           ))}
         </section>
 
-        {/* linha 2 */}
         <section className="card a-cus center">
           <div className="mid">{k(custoMO)}</div><div className="mid-l">Custo M.O. Direta</div>
           <div className="mid" style={{ marginTop: 14 }}>{custosProj ? k(custosProj) : "Nenhum"}</div><div className="mid-l">Custos Projeto</div>
@@ -193,7 +187,6 @@ export function VisaoProjeto({ cubo, fin, resumo }: { cubo: Cubo[]; fin: Fin[]; 
           </div>
         </section>
 
-        {/* linha 3 */}
         <section className="card a-rme">
           <div className="card-t">Recebimentos por mês <small>(financeiro do DOit)</small></div>
           {receitaMes.length === 0 ? <div className="empty">Sem lançamentos de receita no DOit.</div> : (

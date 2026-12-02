@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { lerFiltros, qsGlobais } from "@/lib/filtros";
 
 type P = { id: number; name: string; status_name: string; coordenador: string | null; considerar_dashboard: boolean | null; plataforma: string | null };
-const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Seletor de projeto: respeita os filtros globais (coordenador, status, considerar) */
 export function ProjetoPicker({ projetos, atual }: { projetos: P[]; atual: number }) {

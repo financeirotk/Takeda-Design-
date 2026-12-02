@@ -1,4 +1,3 @@
-/* ---------- Visão Projeto (layout Tableau) ---------- */
 .vp2 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px;
   grid-template-areas:
     "rec rec rcb rcb hrs hrs eta eta"

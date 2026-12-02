@@ -1,0 +1,14 @@
+/* barra de rolagem do menu lateral: discreta, só aparece ao passar o mouse */
+.sidebar .sidebar-nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.sidebar .sidebar-nav:hover { scrollbar-color: rgba(255,255,255,.28) transparent; }
+.sidebar .sidebar-nav::-webkit-scrollbar { width: 5px; }
+.sidebar .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+.sidebar .sidebar-nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 99px; }
+.sidebar .sidebar-nav:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,.28); }
+/* menu mais compacto no computador, para caber sem rolar */
+@media (min-width: 861px) {
+  .sidebar .brand { padding-bottom: 14px; }
+  .sidebar .nav-group { margin-bottom: 12px; }
+  .sidebar .nav-group h4 { margin-bottom: 3px; }
+  .sidebar .nav-link { padding: 6px 10px; }
+}

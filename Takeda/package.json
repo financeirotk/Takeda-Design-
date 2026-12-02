@@ -1,7 +1,7 @@
 {
   "name": "intranet-takeda",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -21,6 +21,5 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "typescript": "^5.9.3"
-  },
-  "private": true
+  }
 }
