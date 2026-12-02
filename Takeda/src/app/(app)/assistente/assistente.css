@@ -44,3 +44,8 @@
 .as-tab th, .as-tab td { padding: 6px 8px; border-bottom: 1px solid #f0f0f0; text-align: left; }
 .as-tab .n { text-align: right; white-space: nowrap; }
 @media (max-width: 860px) { .as { height: calc(100vh - 120px); } .as-msg.usuario .as-txt, .as-msg.assistente .as-txt { max-width: 100%; } }
+
+/* versão embutida em outras telas (ex.: Funil de Vendas) */
+.as.as-compacto { max-width: none; height: 100%; min-height: 0; }
+.as.as-compacto .as-msg.usuario .as-txt, .as.as-compacto .as-msg.assistente .as-txt { max-width: 100%; }
+.as.as-compacto .as-graf { max-width: 100%; }

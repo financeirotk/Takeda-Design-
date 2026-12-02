@@ -7,6 +7,7 @@ import { Grafico } from "./Grafico";
 type Item = { papel: "usuario" | "assistente"; texto: string; graficos?: G[]; erro?: boolean };
 
 const SUGESTOES = [
+  "Quanto temos em aberto no funil, por funil?",
   "Quantas horas o 2125 já gastou, por etapa?",
   "Faz um gráfico das horas por coordenador nos últimos 3 meses",
   "Quantos projetos ativos cada coordenador tem?",
@@ -31,7 +32,7 @@ function Texto({ t }: { t: string }) {
   return <>{blocos}</>;
 }
 
-export function Chat() {
+export function Chat({ sugestoes = SUGESTOES, compacto = false }: { sugestoes?: string[]; compacto?: boolean } = {}) {
   const [itens, setItens] = useState<Item[]>([]);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
@@ -57,12 +58,12 @@ export function Chat() {
   }
 
   return (
-    <div className="as">
+    <div className={`as${compacto ? " as-compacto" : ""}`}>
       <div className="as-conversa" aria-live="polite">
         {!itens.length && (
           <div className="as-vazio">
             <p>Pergunte sobre projetos, horas, carteira, recebimentos e cobranças. Peça gráficos quando quiser.</p>
-            <div className="as-sug">{SUGESTOES.map((s) => <button key={s} onClick={() => enviar(s)}>{s}</button>)}</div>
+            <div className="as-sug">{sugestoes.map((s) => <button key={s} onClick={() => enviar(s)}>{s}</button>)}</div>
           </div>
         )}
         {itens.map((it, i) => (

@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info } from "@/components/Info";
 import { Kpi, fmtN, fmtR } from "@/components/charts";
+import { Chat } from "../assistente/Chat";
+import "../assistente/assistente.css";
 import "./funil.css";
 
 export type FunilPd = { id: number; name: string; order_nr: number | null };
@@ -31,6 +33,13 @@ function ago(iso: string | null, agora: number) {
   const h = Math.round(min / 60);
   return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
 }
+
+const SUGESTOES_FUNIL = [
+  "Quanto temos em aberto por funil?",
+  "Quais negócios abertos estão parados há mais de 30 dias?",
+  "Quanto ganhamos por mês em 2026?",
+  "Quais são os 10 maiores negócios em aberto e a próxima atividade de cada um?",
+];
 
 type FiltroKpi = null | "parados" | "atrasadas" | "sem_atividade";
 type Status = "open" | "won" | "lost" | "todos";
@@ -81,6 +90,7 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
   const [busca, setBusca] = useState("");
   const [kpiF, setKpiF] = useState<FiltroKpi>(null);
   const [etapaSel, setEtapaSel] = useState<number | null>(null);
+  const [chat, setChat] = useState(false);
   const [ord, setOrd] = useState<{ k: Col; dir: 1 | -1 }>({ k: "etapa_ordem", dir: 1 });
 
   const regioes = useMemo(() => [...new Set(deals.map((d) => d.regiao).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "pt-BR")), [deals]);
@@ -199,9 +209,12 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
         <div className="sync pd-sync" title="A cópia é atualizada em tempo real pelos avisos do Pipedrive e conferida toda madrugada.">
           <i className="dot" /> Pipedrive atualizado {ago(atualizado, agora)} · tempo real
         </div>
-        <div className="pills">
-          <button className={`pill${visao === "lista" ? " active" : ""}`} onClick={() => setParam("ver", "lista")}>Lista</button>
-          <button className={`pill${visao === "quadro" ? " active" : ""}`} onClick={() => setParam("ver", "quadro")}>Quadro</button>
+        <div className="funil-acoes">
+          <button className={`btn-assist${chat ? " on" : ""}`} onClick={() => setChat((v) => !v)}>✦ Perguntar ao assistente</button>
+          <div className="pills">
+            <button className={`pill${visao === "lista" ? " active" : ""}`} onClick={() => setParam("ver", "lista")}>Lista</button>
+            <button className={`pill${visao === "quadro" ? " active" : ""}`} onClick={() => setParam("ver", "quadro")}>Quadro</button>
+          </div>
         </div>
       </div>
 
@@ -378,6 +391,17 @@ export function Funil({ funis, etapas, deals, atualizado, agora }: {
             );
           })}
         </div>
+      )}
+
+      {chat && (
+        <aside className="funil-chat" aria-label="Assistente">
+          <div className="funil-chat-topo">
+            <b>Assistente</b>
+            <span>responde com os dados do Pipedrive, do DOit e do financeiro</span>
+            <button className="btn-ghost" onClick={() => setChat(false)} aria-label="Fechar">✕</button>
+          </div>
+          <div className="funil-chat-corpo"><Chat sugestoes={SUGESTOES_FUNIL} compacto /></div>
+        </aside>
       )}
     </>
   );

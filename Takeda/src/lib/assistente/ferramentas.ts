@@ -80,6 +80,41 @@ export const FERRAMENTAS = [
     },
   },
   {
+    name: "funil_vendas",
+    description: "Soma negócios do Pipedrive (cópia atualizada em tempo real): quantidade e valor, agrupados por funil, etapa, região, tipo de projeto, organização, mês de criação, mês de ganho, mês de perda, status ou total. Serve para pipeline aberto, ganhos/perdidos por período, conversão e negócios parados.",
+    input_schema: {
+      type: "object",
+      properties: {
+        agrupar: { type: "string", enum: ["funil", "etapa", "regiao", "tipo_projeto", "organizacao", "mes_criacao", "mes_ganho", "mes_perda", "status", "total"] },
+        status: { type: "string", enum: ["aberto", "ganho", "perdido", "todos"], description: "Padrão: aberto" },
+        funil: { type: "string", description: "Parte do nome do funil (ex.: 'SUL', 'NORDESTE')" },
+        regiao: { type: "string" },
+        tipo_projeto: { type: "string", description: "Parte do nome do tipo (ex.: 'Paisagismo', 'Masterplan')" },
+        desde: { ...data, description: "Filtra pela data de criação (abertos) ou de fechamento (ganhos/perdidos)" },
+        ate: data,
+        parado_dias: { type: "integer", description: "Só abertos sem atualização há mais de N dias" },
+      },
+      required: ["agrupar"],
+    },
+  },
+  {
+    name: "buscar_negocios",
+    description: "Lista negócios do Pipedrive com funil, etapa, organização, valor, status, região, tipo de projeto, datas, dias sem atualização e próxima atividade pendente. Use para achar um negócio pelo nome/número/cliente ou listar os de uma etapa, os parados ou os com atividade atrasada.",
+    input_schema: {
+      type: "object",
+      properties: {
+        termo: { type: "string", description: "Parte do título do negócio (ex.: '512/26') ou do nome da organização" },
+        status: { type: "string", enum: ["aberto", "ganho", "perdido", "todos"], description: "Padrão: aberto" },
+        funil: { type: "string" },
+        etapa: { type: "string" },
+        parado_dias: { type: "integer" },
+        atividade_atrasada: { type: "boolean" },
+        ordenar: { type: "string", enum: ["valor", "atualizacao", "criacao"], description: "Padrão: valor" },
+        limite: { type: "integer", description: "Padrão 30, máx. 100" },
+      },
+    },
+  },
+  {
     name: "desenhar_grafico",
     description: "Mostra um gráfico na tela para a pessoa. Use SOMENTE números que vieram das outras ferramentas nesta conversa. Cada série precisa ter um valor por categoria, na mesma ordem.",
     input_schema: {
@@ -137,6 +172,8 @@ export async function executar(sb: SupabaseClient, nome: string, a: Args): Promi
       if (error) throw new Error(error.message);
       return { resultado: r?.length ? r : "Nenhum cartão encontrado (ou sem acesso ao Quadro de Cobrança)." };
     }
+    case "funil_vendas": return { resultado: await funilVendas(sb, a) };
+    case "buscar_negocios": return { resultado: await buscarNegocios(sb, a) };
     case "desenhar_grafico": {
       const g = validarGrafico(a);
       return { resultado: "Gráfico exibido para a pessoa.", grafico: g };
@@ -158,4 +195,142 @@ function validarGrafico(a: Args): Grafico {
   });
   if (!categorias.length || !series.length) throw new Error("Gráfico sem categorias ou séries.");
   return { tipo, titulo: String(a.titulo ?? "Gráfico").slice(0, 120), unidade: s(a.unidade) ?? undefined, categorias, series, fonte: String(a.fonte ?? "").slice(0, 200) };
+}
+
+// ---------- Comercial (cópia do Pipedrive: tabelas pd_*) ----------
+type Negocio = {
+  id: number; title: string; value: number | null; status: string; pipeline_id: number | null; stage_id: number | null;
+  org_id: number | null; add_time: string | null; update_time: string | null; won_time: string | null; lost_time: string | null;
+  lost_reason: string | null; regiao: string | null; tipo_projeto: string[] | null; expected_close_date: string | null;
+};
+const STATUS_PD: Record<string, string> = { aberto: "open", ganho: "won", perdido: "lost" };
+const DIA_MS = 86_400_000;
+
+async function paginas<T>(sb: SupabaseClient, tabela: string, colunas: string, filtro?: (q: any) => any): Promise<T[]> {
+  const out: T[] = [];
+  for (let de = 0; ; de += 1000) {
+    let q = sb.from(tabela).select(colunas).order("id").range(de, de + 999);
+    if (filtro) q = filtro(q);
+    const { data: r, error } = await q;
+    if (error) throw new Error(error.message);
+    out.push(...((r ?? []) as T[]));
+    if (!r || r.length < 1000) break;
+  }
+  return out;
+}
+
+async function baseComercial(sb: SupabaseClient, a: Args) {
+  const [negocios, funis, etapas] = await Promise.all([
+    paginas<Negocio>(sb, "pd_deals", "id,title,value,status,pipeline_id,stage_id,org_id,add_time,update_time,won_time,lost_time,lost_reason,regiao,tipo_projeto,expected_close_date", (q) => q.eq("is_deleted", false)),
+    paginas<{ id: number; name: string }>(sb, "pd_pipelines", "id,name"),
+    paginas<{ id: number; name: string; order_nr: number | null }>(sb, "pd_stages", "id,name,order_nr"),
+  ]);
+  if (!negocios.length) throw new Error("Sem acesso aos dados do Pipedrive (ou cópia vazia).");
+  const nomeFunil = new Map(funis.map((f) => [f.id, f.name]));
+  const etapa = new Map(etapas.map((e) => [e.id, e]));
+  const st = s(a.status) ?? "aberto";
+  const funil = s(a.funil)?.toLowerCase();
+  const regiao = s(a.regiao)?.toLowerCase();
+  const tipo = s(a.tipo_projeto)?.toLowerCase();
+  const desde = d(a.desde), ate = d(a.ate);
+  const parado = n(a.parado_dias);
+  const agora = Date.now();
+  const dataRef = (x: Negocio) => (x.status === "won" ? x.won_time : x.status === "lost" ? x.lost_time : x.add_time)?.slice(0, 10) ?? null;
+  const filtrados = negocios.filter((x) =>
+    (st === "todos" || x.status === STATUS_PD[st]) &&
+    (!funil || (nomeFunil.get(x.pipeline_id ?? -1) ?? "").toLowerCase().includes(funil)) &&
+    (!regiao || (x.regiao ?? "").toLowerCase().includes(regiao)) &&
+    (!tipo || (x.tipo_projeto ?? []).some((t) => t.toLowerCase().includes(tipo))) &&
+    (!desde || (dataRef(x) ?? "") >= desde) && (!ate || (dataRef(x) ?? "9999") <= ate) &&
+    (parado == null || (x.status === "open" && !!x.update_time && agora - new Date(x.update_time).getTime() > parado * DIA_MS)));
+  return { filtrados, nomeFunil, etapa };
+}
+
+async function nomesOrg(sb: SupabaseClient, ids: number[]) {
+  const m = new Map<number, string>();
+  const unicos = [...new Set(ids)];
+  for (let i = 0; i < unicos.length; i += 300) {
+    const { data: r, error } = await sb.from("pd_organizations").select("id,name").in("id", unicos.slice(i, i + 300));
+    if (error) throw new Error(error.message);
+    for (const o of r ?? []) m.set(o.id, o.name);
+  }
+  return m;
+}
+
+async function funilVendas(sb: SupabaseClient, a: Args) {
+  const { filtrados, nomeFunil, etapa } = await baseComercial(sb, a);
+  const ag = s(a.agrupar) ?? "total";
+  const orgs = ag === "organizacao" ? await nomesOrg(sb, filtrados.map((x) => x.org_id).filter((v): v is number => v != null)) : new Map<number, string>();
+  const STATUS_TXT: Record<string, string> = { open: "aberto", won: "ganho", lost: "perdido" };
+  const chaves = (x: Negocio): string[] => {
+    switch (ag) {
+      case "funil": return [nomeFunil.get(x.pipeline_id ?? -1) ?? "(sem funil)"];
+      case "etapa": { const e = etapa.get(x.stage_id ?? -1); return [e ? `${String(e.order_nr ?? 0).padStart(2, "0")}. ${e.name}` : "(sem etapa)"]; }
+      case "regiao": return [x.regiao ?? "(sem região)"];
+      case "tipo_projeto": return x.tipo_projeto?.length ? x.tipo_projeto : ["(sem tipo)"];
+      case "organizacao": return [orgs.get(x.org_id ?? -1) ?? "(sem organização)"];
+      case "mes_criacao": return [x.add_time?.slice(0, 7) ?? "(sem data)"];
+      case "mes_ganho": return [x.won_time?.slice(0, 7) ?? "(não ganho)"];
+      case "mes_perda": return [x.lost_time?.slice(0, 7) ?? "(não perdido)"];
+      case "status": return [STATUS_TXT[x.status] ?? x.status];
+      default: return ["total"];
+    }
+  };
+  const grupos = new Map<string, { negocios: number; valor: number; sem_valor: number }>();
+  for (const x of filtrados) for (const k of chaves(x)) {
+    const g = grupos.get(k) ?? { negocios: 0, valor: 0, sem_valor: 0 };
+    g.negocios++; g.valor += x.value ?? 0; if (!x.value) g.sem_valor++;
+    grupos.set(k, g);
+  }
+  const linhas = [...grupos.entries()].map(([grupo, g]) => ({ grupo, ...g, valor: Math.round(g.valor * 100) / 100 }));
+  linhas.sort(ag.startsWith("mes_") || ag === "etapa" ? (x, y) => x.grupo.localeCompare(y.grupo) : (x, y) => y.valor - x.valor || y.negocios - x.negocios);
+  return {
+    fonte: "Pipedrive (cópia na intranet, atualizada em tempo real)",
+    filtros: { status: s(a.status) ?? "aberto", funil: s(a.funil), regiao: s(a.regiao), tipo_projeto: s(a.tipo_projeto), desde: d(a.desde), ate: d(a.ate), parado_dias: n(a.parado_dias) },
+    observacao: ag === "tipo_projeto" ? "Um negócio pode ter mais de um tipo; a soma dos grupos pode passar do total." : undefined,
+    total: { negocios: filtrados.length, valor: Math.round(filtrados.reduce((t, x) => t + (x.value ?? 0), 0) * 100) / 100 },
+    grupos: linhas.slice(0, 80),
+  };
+}
+
+async function buscarNegocios(sb: SupabaseClient, a: Args) {
+  const { filtrados, nomeFunil, etapa } = await baseComercial(sb, a);
+  const orgs = await nomesOrg(sb, filtrados.map((x) => x.org_id).filter((v): v is number => v != null));
+  const termo = s(a.termo)?.toLowerCase();
+  const et = s(a.etapa)?.toLowerCase();
+  let lista = filtrados.filter((x) =>
+    (!termo || x.title.toLowerCase().includes(termo) || (orgs.get(x.org_id ?? -1) ?? "").toLowerCase().includes(termo)) &&
+    (!et || (etapa.get(x.stage_id ?? -1)?.name ?? "").toLowerCase().includes(et)));
+
+  // próxima atividade pendente de cada negócio
+  const prox = new Map<number, string>();
+  const ids = lista.map((x) => x.id);
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data: r, error } = await sb.from("pd_activities").select("deal_id,due_date").eq("done", false).eq("is_deleted", false).in("deal_id", ids.slice(i, i + 300));
+    if (error) throw new Error(error.message);
+    for (const x of r ?? []) if (x.due_date && (!prox.get(x.deal_id) || x.due_date < prox.get(x.deal_id)!)) prox.set(x.deal_id, x.due_date);
+  }
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (a.atividade_atrasada === true) lista = lista.filter((x) => x.status === "open" && (prox.get(x.id) ?? "9999") < hoje);
+
+  const ord = s(a.ordenar) ?? "valor";
+  lista.sort(ord === "atualizacao" ? (x, y) => (y.update_time ?? "").localeCompare(x.update_time ?? "")
+    : ord === "criacao" ? (x, y) => (y.add_time ?? "").localeCompare(x.add_time ?? "")
+    : (x, y) => (y.value ?? 0) - (x.value ?? 0));
+  const limite = Math.min(Math.max(n(a.limite) ?? 30, 1), 100);
+  const agora = Date.now();
+  return {
+    fonte: "Pipedrive (cópia na intranet, atualizada em tempo real)",
+    encontrados: lista.length,
+    mostrando: Math.min(lista.length, limite),
+    negocios: lista.slice(0, limite).map((x) => ({
+      negocio: x.title, organizacao: orgs.get(x.org_id ?? -1) ?? null, funil: nomeFunil.get(x.pipeline_id ?? -1) ?? null,
+      etapa: etapa.get(x.stage_id ?? -1)?.name ?? null, status: { open: "aberto", won: "ganho", lost: "perdido" }[x.status] ?? x.status,
+      valor: x.value, regiao: x.regiao, tipo_projeto: x.tipo_projeto,
+      criado_em: x.add_time?.slice(0, 10) ?? null, ganho_em: x.won_time?.slice(0, 10) ?? null, perdido_em: x.lost_time?.slice(0, 10) ?? null,
+      motivo_perda: x.lost_reason, previsao_fechamento: x.expected_close_date,
+      dias_sem_atualizacao: x.update_time ? Math.floor((agora - new Date(x.update_time).getTime()) / DIA_MS) : null,
+      proxima_atividade: prox.get(x.id) ?? null,
+    })),
+  };
 }
