@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  brl, dataBR, lerValor, comprimirImagem, extensao, resumo, ITEM, PAGTO,
+  brl, dataBR, lerValor, extensao, resumo, ITEM, PAGTO,
   type Categoria, type Despesa,
 } from "@/lib/viagens";
+import { FotoNota, type NotaEscolhida } from "./FotoNota";
 
 export function useCategorias() {
   const [cats, setCats] = useState<Categoria[]>([]);
@@ -147,32 +148,27 @@ export function FormDespesa({ cats, viagemId, userId, participanteId, dataPadrao
   const [descricao, setDescricao] = useState(editar?.descricao ?? "");
   const [valor, setValor] = useState(editar ? String(editar.valor).replace(".", ",") : "");
   const [forma, setForma] = useState<Despesa["forma_pagamento"]>(editar?.forma_pagamento ?? "proprio");
-  const [arquivo, setArquivo] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [nota, setNota] = useState<NotaEscolhida>(null);
+  const [preparando, setPreparando] = useState(false);
+  const [chaveFoto, setChaveFoto] = useState(0); // zera o campo da foto depois de adicionar
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
-  const inp = useRef<HTMLInputElement>(null);
   const cat = cats.find((c) => c.codigo === categoria);
-
-  function escolher(f: File | null) {
-    setArquivo(f);
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
-  }
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault(); setErro("");
     const v = lerValor(valor);
     if (!(v > 0)) return setErro("Informe o valor (ex.: 52,90).");
     if (!data) return setErro("Informe a data.");
-    if (!arquivo && !editar?.comprovante_path && !confirm("Salvar sem a foto da nota? Você pode anexar depois.")) return;
+    if (preparando) return setErro("Espere a foto terminar de ser preparada.");
+    if (!nota && !editar?.comprovante_path && !confirm("Salvar sem a foto da nota? Você pode anexar depois.")) return;
     setSalvando(true);
     const sb = createClient();
     let path = editar?.comprovante_path ?? null;
-    if (arquivo) {
-      const b = await comprimirImagem(arquivo);
-      const novo = `${viagemId}/${userId}/${crypto.randomUUID()}.${extensao(b, arquivo.name)}`;
-      const { error } = await sb.storage.from("comprovantes").upload(novo, b, { contentType: b.type || arquivo.type || undefined });
+    if (nota) {
+      const b = nota.blob; // já vem escaneada ou comprimida
+      const novo = `${viagemId}/${userId}/${crypto.randomUUID()}.${extensao(b, nota.nome)}`;
+      const { error } = await sb.storage.from("comprovantes").upload(novo, b, { contentType: b.type || undefined });
       if (error) { setSalvando(false); return setErro("Não consegui enviar a foto: " + error.message); }
       if (path) await sb.storage.from("comprovantes").remove([path]);
       path = novo;
@@ -183,21 +179,14 @@ export function FormDespesa({ cats, viagemId, userId, participanteId, dataPadrao
       : await sb.from("viagem_despesas").insert({ ...linha, participante_id: participanteId });
     setSalvando(false);
     if (error) return setErro(error.message);
-    if (!editar) { setDescricao(""); setValor(""); escolher(null); }
+    if (!editar) { setDescricao(""); setValor(""); setNota(null); setChaveFoto((k) => k + 1); }
     onSalvo();
   }
 
   return (
     <form className="vg-form" onSubmit={salvar}>
       <div className="full">
-        <label className="vg-foto" onClick={() => inp.current?.click()}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {preview ? <img src={preview} alt="" /> : <span style={{ fontSize: 26 }}>📷</span>}
-          <span style={{ fontSize: 14 }}>
-            {arquivo ? arquivo.name : editar?.comprovante_path ? "Trocar a foto da nota" : "Foto da nota fiscal (tirar foto ou escolher arquivo)"}
-          </span>
-          <input ref={inp} type="file" accept="image/*,application/pdf" onChange={(e) => escolher(e.target.files?.[0] ?? null)} />
-        </label>
+        <FotoNota key={chaveFoto} temAtual={!!editar?.comprovante_path} onChange={setNota} onOcupado={setPreparando} />
       </div>
       <div>
         <label>Data</label>
@@ -229,7 +218,7 @@ export function FormDespesa({ cats, viagemId, userId, participanteId, dataPadrao
       )}
       {erro && <div className="full msg err" style={{ marginTop: 0 }}>{erro}</div>}
       <div className="full vg-acoes">
-        <button className="vg-btn prim" disabled={salvando}>{salvando ? "Salvando…" : editar ? "Salvar alteração" : "Adicionar despesa"}</button>
+        <button className="vg-btn prim" disabled={salvando || preparando}>{salvando ? "Salvando…" : preparando ? "Preparando a foto…" : editar ? "Salvar alteração" : "Adicionar despesa"}</button>
         {onCancelar && <button type="button" className="vg-btn" onClick={onCancelar}>Cancelar</button>}
       </div>
     </form>

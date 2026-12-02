@@ -114,3 +114,29 @@
   .vg-relatorio .pessoa { break-before: page; }
   .vg-relatorio .pessoa:first-of-type { break-before: auto; }
 }
+
+/* ---------- Foto da nota com efeito de scanner ---------- */
+button.vg-foto { width: 100%; font: inherit; color: #444; text-align: left; min-height: 56px; }
+.vg-nota-box { display: flex; gap: 14px; align-items: flex-start; border: 1px solid #e2e2e2; border-radius: 10px; padding: 10px; background: #fafafa; }
+.vg-nota-prev { flex: 0 0 auto; width: 170px; min-height: 120px; display: flex; align-items: center; justify-content: center; background: #eee; border-radius: 6px; overflow: hidden; }
+.vg-nota-prev img { display: block; max-width: 100%; max-height: 260px; object-fit: contain; background: #fff; }
+.vg-nota-msg { font-size: 13px; color: #666; padding: 10px; text-align: center; }
+.vg-nota-lado { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.vg-nota-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.vg-nota-botoes .vg-btn { padding: 8px 12px; font-size: 13.5px; min-height: 40px; }
+.vg-nota-dica { margin: 0; font-size: 12.5px; color: #6b6b6b; line-height: 1.4; }
+@media (max-width: 560px) {
+  .vg-nota-box { flex-direction: column; }
+  .vg-nota-prev { width: 100%; }
+  .vg-nota-prev img { max-height: 340px; }
+}
+.vg-ajuste { position: fixed; inset: 0; z-index: 1000; background: #1d1d1f; display: flex; flex-direction: column; padding: 12px; gap: 10px; }
+.vg-ajuste-tit { margin: 0; color: #fff; font-size: 15px; text-align: center; }
+.vg-ajuste-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.vg-ajuste-img { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; line-height: 0; max-width: 100%; max-height: 100%; }
+.vg-ajuste-img img { display: block; max-width: 100%; max-height: calc(100vh - 140px); width: auto; height: auto; pointer-events: none; }
+.vg-ajuste-img svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vg-ajuste-canto { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(0,180,216,.25); border: 3px solid #00b4d8; box-shadow: 0 0 0 2px #fff; cursor: grab; touch-action: none; }
+.vg-ajuste-canto:active { cursor: grabbing; background: rgba(0,180,216,.5); }
+.vg-ajuste-acoes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.vg-ajuste-acoes .vg-btn { min-height: 44px; padding: 0 18px; }
