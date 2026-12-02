@@ -14,21 +14,47 @@ const SUGESTOES = [
   "Quanto foi recebido por mês em 2026?",
 ];
 
-// Markdown simples e seguro: parágrafos, listas com "- " e **negrito**.
+// Markdown simples e seguro: parágrafos, listas com "- ", **negrito** e tabelas "| a | b |".
 function Texto({ t }: { t: string }) {
   const negrito = (s: string) => s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>));
   const blocos: React.ReactNode[] = [];
   let lista: string[] = [];
-  const fechar = () => { if (lista.length) { blocos.push(<ul key={blocos.length}>{lista.map((l, i) => <li key={i}>{negrito(l)}</li>)}</ul>); lista = []; } };
-  t.split("\n").forEach((linha) => {
+  let tabela: string[][] = [];
+  const celulas = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const numero = (c: string) => /^[-−]?\s*(R\$\s*)?[\d.,]+\s*(%|h|d)?$/.test(c);
+  const fecharLista = () => { if (lista.length) { blocos.push(<ul key={blocos.length}>{lista.map((l, i) => <li key={i}>{negrito(l)}</li>)}</ul>); lista = []; } };
+  const fecharTabela = () => {
+    if (!tabela.length) return;
+    const [cab, ...linhas] = tabela;
+    blocos.push(
+      <div className="as-tab-wrap" key={blocos.length}>
+        <table className="as-tab">
+          <thead><tr>{cab.map((c, i) => <th key={i}>{negrito(c)}</th>)}</tr></thead>
+          <tbody>{linhas.map((l, i) => <tr key={i}>{l.map((c, j) => <td key={j} className={numero(c) ? "n" : undefined}>{negrito(c)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>,
+    );
+    tabela = [];
+  };
+  const linhasTxt = t.split("\n");
+  linhasTxt.forEach((linha, idx) => {
     const l = linha.trimEnd();
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      fecharLista();
+      if (!/^\s*\|?\s*:?-{2,}/.test(l)) tabela.push(celulas(l)); // ignora a linha |---|---|
+      return;
+    }
+    // linha em branco no meio da tabela: continua a mesma tabela
+    if (!l.trim() && tabela.length && /^\s*\|/.test(linhasTxt.slice(idx + 1).find((x) => x.trim()) ?? "")) return;
+    fecharTabela();
     if (/^\s*[-•*]\s+/.test(l)) { lista.push(l.replace(/^\s*[-•*]\s+/, "")); return; }
-    fechar();
+    fecharLista();
     if (!l.trim()) return;
     const tit = l.match(/^#{1,4}\s+(.*)/);
     blocos.push(tit ? <p key={blocos.length}><b>{tit[1]}</b></p> : <p key={blocos.length}>{negrito(l)}</p>);
   });
-  fechar();
+  fecharTabela();
+  fecharLista();
   return <>{blocos}</>;
 }
 
