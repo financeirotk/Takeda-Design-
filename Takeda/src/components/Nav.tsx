@@ -17,14 +17,20 @@ const GROUPS: { title: string; items: Item[] }[] = [
   { title: "Comercial", items: [{ href: "/comercial", label: "Funil de Vendas" }] },
 ];
 
-export function Nav({ admin = false, paineis = false, finViagens = false, teste = false, onNavigate }: { admin?: boolean; paineis?: boolean; finViagens?: boolean; teste?: boolean; onNavigate?: () => void }) {
+export function Nav({ admin = false, paineis = false, finViagens = false, comercial = false, assistente = false, teste = false, onNavigate }: {
+  admin?: boolean; paineis?: boolean; finViagens?: boolean; comercial?: boolean; assistente?: boolean; teste?: boolean; onNavigate?: () => void;
+}) {
   const path = usePathname();
   const sp = useSearchParams();
   const g = paineis ? qsGlobais(new URLSearchParams(sp.toString())) : "";
   const viagens: Item[] = [{ href: "/viagens", label: "Minhas viagens" }];
   if (finViagens) viagens.push({ href: "/viagens/gestao", label: "Gestão de viagens" });
   const groups = teste ? [{ title: "Ambiente de teste", items: [{ href: "/cobranca", label: "Quadro de Cobrança" }] }] : [
-    ...(paineis ? GROUPS : []),
+    ...(paineis ? GROUPS : [
+      // papel Comercial (ou módulo "comercial"): só o que foi liberado
+      ...(assistente ? [{ title: "Visão geral", items: [{ href: "/assistente", label: "Assistente" }] }] : []),
+      ...(comercial ? GROUPS.filter((gr) => gr.title === "Comercial") : []),
+    ]),
     { title: "Viagens", items: viagens },
     ...(admin ? [{ title: "Administração", items: [{ href: "/admin/acessos", label: "Acessos" }, { href: "/admin/uso", label: "Uso da intranet" }] }] : []),
   ];

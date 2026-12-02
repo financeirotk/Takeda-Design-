@@ -13,7 +13,12 @@ const MAX_VOLTAS = 8;
 type Msg = { papel: "usuario" | "assistente"; texto: string };
 type Bloco = { type: string; id?: string; name?: string; input?: Record<string, unknown>; text?: string; [k: string]: unknown };
 
-function sistema() {
+// Papel Comercial: só projetos, carteira e funil (sem horas, custos, financeiro e cobranças)
+const SO_COMERCIAL = new Set(["buscar_projetos", "carteira", "funil_vendas", "buscar_negocios", "desenhar_grafico"]);
+const ESCOPO_COMERCIAL = `
+Esta pessoa é do Comercial. Ela pode ver projetos (sem horas), carteira (contagens, sem horas) e o funil comercial do Pipedrive. Ela NÃO tem acesso a horas, custos, financeiro, recebimentos nem cobranças: se perguntar sobre isso, diga com gentileza que essas informações não fazem parte do acesso dela e que pode pedir à direção.`;
+
+function sistema(comercial = false) {
   const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   return `Você é o assistente da intranet da Takeda Design, escritório de arquitetura paisagística. Responde à direção sobre projetos, horas, carteira, financeiro, cobranças e o funil comercial (negócios do Pipedrive), sempre em português do Brasil.
 Hoje é ${hoje} (horário de Brasília).
@@ -28,7 +33,7 @@ Regras:
 - Negócio "parado" = aberto e sem atualização no Pipedrive há mais de N dias (pergunte ou use 30).
 - Se a pessoa pedir gráfico, ou se um gráfico deixar a resposta mais clara, consulte os dados e chame desenhar_grafico com exatamente esses números. Depois escreva só um resumo curto do que o gráfico mostra.
 - Respostas curtas e diretas. Valores em R$ no formato brasileiro (R$ 12.345,67) e horas com "h".
-- Não mostre nomes internos de ferramentas ou tabelas para a pessoa.`;
+- Não mostre nomes internos de ferramentas ou tabelas para a pessoa.${comercial ? ESCOPO_COMERCIAL : ""}`;
 }
 
 export async function POST(req: Request) {
@@ -36,7 +41,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ erro: "Faça login novamente." }, { status: 401 });
   const { data: perfil } = await sb.from("profiles").select("papel,ativo").eq("id", user.id).single();
-  if (!perfil?.ativo || !["admin", "direcao"].includes(perfil.papel)) return NextResponse.json({ erro: "O assistente é só para admin e direção." }, { status: 403 });
+  if (!perfil?.ativo || !["admin", "direcao", "comercial"].includes(perfil.papel)) return NextResponse.json({ erro: "O assistente é só para admin, direção e comercial." }, { status: 403 });
+  const comercial = perfil.papel === "comercial";
+  const ferramentas = comercial ? FERRAMENTAS.filter((f) => SO_COMERCIAL.has(f.name)) : FERRAMENTAS;
 
   const chave = process.env.ANTHROPIC_API_KEY;
   if (!chave) return NextResponse.json({ erro: "A chave da Anthropic não está configurada na Vercel." }, { status: 500 });
@@ -68,7 +75,7 @@ export async function POST(req: Request) {
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": chave, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODELO, max_tokens: 4096, system: sistema(), tools: FERRAMENTAS, messages: mensagens }),
+        body: JSON.stringify({ model: MODELO, max_tokens: 4096, system: sistema(comercial), tools: ferramentas, messages: mensagens }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j?.error?.message ?? `Erro ${r.status} na API da Anthropic`);
@@ -84,6 +91,7 @@ export async function POST(req: Request) {
       const resultados: Bloco[] = [];
       for (const b of conteudo.filter((x) => x.type === "tool_use")) {
         try {
+          if (comercial && !SO_COMERCIAL.has(b.name!)) throw new Error("Essa informação não faz parte do acesso Comercial.");
           const { resultado, grafico } = await executar(sb, b.name!, b.input ?? {});
           if (grafico) graficos.push(grafico);
           usadas.push({ nome: b.name! });

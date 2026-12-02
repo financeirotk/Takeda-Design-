@@ -12,6 +12,7 @@ type Acesso = {
 const PAPEIS: { v: string; label: string; desc: string }[] = [
   { v: "admin", label: "Admin", desc: "Vê tudo e gerencia acessos" },
   { v: "direcao", label: "Direção", desc: "Vê todos os painéis" },
+  { v: "comercial", label: "Comercial", desc: "Funil de Vendas, Minhas viagens e Assistente (projetos, carteira e funil)" },
   { v: "coordenador", label: "Coordenador", desc: "Só Minhas viagens, por enquanto" },
   { v: "colaborador", label: "Colaborador", desc: "Só Minhas viagens, por enquanto" },
 ];

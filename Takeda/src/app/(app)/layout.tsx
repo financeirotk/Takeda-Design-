@@ -15,6 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const modulos: string[] = profile?.modulos ?? [];
   const finViagens = ativo && (profile!.papel === "admin" || modulos.includes("viagens_financeiro"));
   const cobranca = ativo && (profile!.papel === "admin" || modulos.includes("cobranca"));
+  // Funil de Vendas: painéis, papel Comercial ou módulo "comercial"; Assistente: painéis ou papel Comercial
+  const comercial = ativo && (paineis || profile!.papel === "comercial" || modulos.includes("comercial"));
+  const assistente = ativo && (paineis || profile!.papel === "comercial");
 
   let coords: string[] = [];
   if (paineis && process.env.NEXT_PUBLIC_AMBIENTE !== "teste") {
@@ -25,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AppShell nome={profile?.nome ?? user.email ?? ""} papel={profile?.papel ?? "sem acesso"} admin={profile?.papel === "admin"}
-      ativo={ativo} paineis={paineis} finViagens={finViagens} cobranca={cobranca} coords={coords}>
+      ativo={ativo} paineis={paineis} finViagens={finViagens} cobranca={cobranca} comercial={comercial} assistente={assistente} coords={coords}>
       {ativo ? children : (
         <div className="card empty">
           <h2>Acesso pendente</h2>
