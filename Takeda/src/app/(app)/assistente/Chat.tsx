@@ -1,10 +1,34 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import type { Grafico as G } from "@/lib/assistente/ferramentas";
 import { Grafico } from "./Grafico";
 
 type Item = { papel: "usuario" | "assistente"; texto: string; graficos?: G[]; erro?: boolean };
+type Registro = { id: number; quando: string; pergunta: string; resposta: string | null; graficos: G[] | null; conversa: string | null; erro: string | null };
+type Conversa = { id: string; inicio: string; fim: string; titulo: string; registros: Registro[] };
+
+const novoId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(-12));
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+/** Perguntas das últimas 24 h desta pessoa, agrupadas por conversa (mais recente primeiro). */
+async function carregarHistorico(): Promise<Conversa[]> {
+  const sb = createClient();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return [];
+  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { data } = await sb.from("assistente_log").select("id,quando,pergunta,resposta,graficos,conversa,erro")
+    .eq("user_id", user.id).gte("quando", desde).order("quando", { ascending: true }).limit(200);
+  const grupos = new Map<string, Registro[]>();
+  for (const r of (data ?? []) as Registro[]) {
+    const k = r.conversa ?? `avulsa-${r.id}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), r]);
+  }
+  return [...grupos.entries()].map(([id, registros]) => ({
+    id, registros, inicio: registros[0].quando, fim: registros[registros.length - 1].quando, titulo: registros[0].pergunta,
+  })).sort((a, b) => b.fim.localeCompare(a.fim));
+}
 
 const SUGESTOES = [
   "Quanto temos em aberto no funil, por funil?",
@@ -62,7 +86,27 @@ export function Chat({ sugestoes = SUGESTOES, compacto = false }: { sugestoes?: 
   const [itens, setItens] = useState<Item[]>([]);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
+  const [conversa, setConversa] = useState<string>(() => novoId());
+  const [historico, setHistorico] = useState<Conversa[] | null>(null); // null = painel fechado
   const fim = useRef<HTMLDivElement>(null);
+
+  async function abrirHistorico() {
+    if (historico) return setHistorico(null);
+    setHistorico([]);
+    setHistorico(await carregarHistorico());
+  }
+  function retomar(c: Conversa) {
+    const its: Item[] = [];
+    for (const r of c.registros) {
+      its.push({ papel: "usuario", texto: r.pergunta });
+      its.push(r.erro ? { papel: "assistente", texto: "O assistente não conseguiu responder esta.", erro: true }
+        : { papel: "assistente", texto: r.resposta ?? "", graficos: r.graficos ?? [] });
+    }
+    setItens(its);
+    setConversa(c.id.startsWith("avulsa-") ? novoId() : c.id);
+    setHistorico(null);
+  }
+  function novaConversa() { setItens([]); setConversa(novoId()); setHistorico(null); }
   useEffect(() => { fim.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [itens, pensando]);
 
   async function enviar(p?: string) {
@@ -73,7 +117,7 @@ export function Chat({ sugestoes = SUGESTOES, compacto = false }: { sugestoes?: 
     try {
       const r = await fetch("/api/assistente", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mensagens: novos.filter((i) => !i.erro).map(({ papel, texto }) => ({ papel, texto })) }),
+        body: JSON.stringify({ conversa, mensagens: novos.filter((i) => !i.erro).map(({ papel, texto }) => ({ papel, texto })) }),
       });
       const j = await r.json().catch(() => ({ erro: "Resposta inválida do servidor." }));
       if (!r.ok || j.erro) setItens((x) => [...x, { papel: "assistente", texto: j.erro ?? "Erro ao responder.", erro: true }]);
@@ -85,7 +129,26 @@ export function Chat({ sugestoes = SUGESTOES, compacto = false }: { sugestoes?: 
 
   return (
     <div className={`as${compacto ? " as-compacto" : ""}`}>
-      <div className="as-conversa" aria-live="polite">
+      <div className="as-barra">
+        <button type="button" className={`as-mini${historico ? " on" : ""}`} onClick={abrirHistorico} aria-expanded={!!historico}>Histórico de hoje</button>
+        {itens.length > 0 && <button type="button" className="as-mini" onClick={novaConversa} disabled={pensando}>Nova conversa</button>}
+      </div>
+      {historico && (
+        <div className="as-hist" role="region" aria-label="Histórico das últimas 24 horas">
+          <p className="as-hist-tit">Suas perguntas das últimas 24 horas. Toque em uma conversa para reabrir e continuar.</p>
+          {!historico.length ? <p className="as-hist-vazio">Nenhuma pergunta nas últimas 24 horas.</p> : (
+            <ul>{historico.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => retomar(c)}>
+                  <span className="t">{c.titulo}</span>
+                  <span className="d">{hora(c.inicio)}{c.registros.length > 1 ? ` · ${c.registros.length} perguntas` : ""}{c.id === conversa ? " · aberta agora" : ""}</span>
+                </button>
+              </li>
+            ))}</ul>
+          )}
+        </div>
+      )}
+      <div className="as-conversa" aria-live="polite" style={historico ? { display: "none" } : undefined}>
         {!itens.length && (
           <div className="as-vazio">
             <p>Pergunte sobre projetos, horas, carteira, recebimentos e cobranças. Peça gráficos quando quiser.</p>

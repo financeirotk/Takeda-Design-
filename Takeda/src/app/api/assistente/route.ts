@@ -54,6 +54,8 @@ export async function POST(req: Request) {
   if ((count ?? 0) >= LIMITE_DIARIO) return NextResponse.json({ erro: `Limite de ${LIMITE_DIARIO} perguntas por dia atingido.` }, { status: 429 });
 
   const corpo = await req.json().catch(() => ({}));
+  // id da conversa (gerado no navegador) para o histórico do dia
+  const conversa = typeof corpo.conversa === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(corpo.conversa) ? corpo.conversa : null;
   const historico: Msg[] = Array.isArray(corpo.mensagens) ? corpo.mensagens.slice(-12) : [];
   const pergunta = historico.at(-1);
   if (!pergunta || pergunta.papel !== "usuario" || !pergunta.texto?.trim()) return NextResponse.json({ erro: "Pergunta vazia." }, { status: 400 });
@@ -115,6 +117,7 @@ export async function POST(req: Request) {
     user_id: user.id, pergunta: pergunta.texto.slice(0, 2000), resposta: texto.slice(0, 8000) || null, modelo: MODELO,
     tokens_entrada: uso.entrada + uso.cacheLeitura + uso.cacheEscrita, tokens_saida: uso.saida, custo_usd: Number(custo.toFixed(4)),
     ferramentas: usadas, erro,
+    conversa: conversa, graficos: graficos.length && JSON.stringify(graficos).length < 200_000 ? graficos : null,
   });
 
   if (erro) return NextResponse.json({ erro: "O assistente não conseguiu responder agora. Tente de novo em instantes." }, { status: 502 });
